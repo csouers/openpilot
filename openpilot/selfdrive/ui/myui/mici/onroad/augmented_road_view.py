@@ -6,12 +6,12 @@ from openpilot.cereal.visionipc import VisionStreamType
 from openpilot.selfdrive.ui.ui_state import ui_state, UIStatus
 from openpilot.selfdrive.ui.myui.mici.onroad import SIDE_PANEL_WIDTH, draw_bar_shadow
 from openpilot.selfdrive.ui.myui.mici.onroad.alert_renderer import AlertRenderer
-from openpilot.selfdrive.ui.mici.onroad.driver_state import DriverStateRenderer
-from openpilot.selfdrive.ui.mici.onroad.status import status_fade
+from openpilot.selfdrive.ui.myui.mici.onroad.driver_state import DriverStateRenderer
+from openpilot.selfdrive.ui.myui.mici.onroad.status import status_fade
 from openpilot.selfdrive.ui.myui.mici.onroad.hud_renderer import HudRenderer
-from openpilot.selfdrive.ui.mici.onroad.long_indicator import LongIndicator
+from openpilot.selfdrive.ui.myui.mici.onroad.long_indicator import LongIndicator
 from openpilot.selfdrive.ui.myui.mici.onroad.model_renderer import ModelRenderer
-from openpilot.selfdrive.ui.mici.onroad.navigation import NavigationPanel, PANEL_WIDTH
+from openpilot.selfdrive.ui.myui.mici.onroad.navigation import NavigationPanel, PANEL_WIDTH
 from openpilot.selfdrive.ui.myui.mici.onroad.confidence_ball import ConfidenceBall
 from openpilot.selfdrive.ui.myui.mici.onroad.status_icons import StatusIconColumn
 from openpilot.selfdrive.ui.myui.mici.onroad.turn_signals import TurnSignals

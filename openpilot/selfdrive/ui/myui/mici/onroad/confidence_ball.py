@@ -3,7 +3,7 @@ import raylib_nb as rl
 from openpilot.selfdrive.ui.myui.mici.onroad import SIDE_PANEL_WIDTH
 from openpilot.selfdrive.ui.myui.mici.onroad.status_icons import STATUS_ICONS_HEIGHT
 from openpilot.selfdrive.ui.ui_state import ui_state, UIStatus
-from openpilot.selfdrive.ui.mici.onroad.status import status_fade
+from openpilot.selfdrive.ui.myui.mici.onroad.status import status_fade
 from openpilot.system.ui.widgets import Widget
 from openpilot.system.ui.lib.application import gui_app
 from openpilot.system.ui.lib.polygon import Gradient, draw_polygon

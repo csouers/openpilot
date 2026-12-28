@@ -4,7 +4,7 @@ import raylib_nb as rl
 from dataclasses import dataclass
 from openpilot.common.constants import CV
 from openpilot.selfdrive.ui.myui.mici.onroad import DIMMED_ICON_ALPHA, draw_icon_shadow
-from openpilot.selfdrive.ui.mici.onroad.status import STATUS_FADE_RC, lerp_color, status_fade
+from openpilot.selfdrive.ui.myui.mici.onroad.status import STATUS_FADE_RC, lerp_color, status_fade
 from openpilot.selfdrive.ui.myui.mici.onroad.torque_bar import TorqueBar
 from openpilot.selfdrive.ui.ui_state import ui_state, UIStatus, ChestnutState
 from openpilot.system.ui.lib.application import gui_app, FontWeight, ASSETS_DIR

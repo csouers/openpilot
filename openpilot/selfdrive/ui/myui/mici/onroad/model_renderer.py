@@ -6,7 +6,7 @@ from openpilot.selfdrive.controls.radard import RADAR_TO_CAMERA
 from openpilot.selfdrive.locationd.calibrationd import HEIGHT_INIT
 from openpilot.selfdrive.ui.ui_state import ui_state, UIStatus
 from openpilot.selfdrive.ui.myui.mici.onroad import blend_colors
-from openpilot.selfdrive.ui.mici.onroad.status import status_fade
+from openpilot.selfdrive.ui.myui.mici.onroad.status import status_fade
 from openpilot.selfdrive.ui.onroad.model_renderer import (ModelRenderer as BaseModelRenderer,
                                                           CLIP_MARGIN, MAX_DRAW_DISTANCE, STOCK_PATH_GRADIENT)
 from openpilot.system.ui.lib.application import gui_app

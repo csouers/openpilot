@@ -118,9 +118,6 @@ class FfmpegDecoder:
       f_e += 1
     return f_b, f_e, self.index[f_b, 1], self.index[f_e, 1]
 
-  def _decode_gop(self, raw: bytes) -> Iterator[np.ndarray]:
-    yield from decompress_video_data(raw, self.w, self.h, pix_fmt=self.pix_fmt, hwaccel=self.hwaccel, loglevel=self.loglevel)
-
   def get_gop_start(self, frame_idx: int):
     return self.iframes[np.searchsorted(self.iframes, frame_idx, side="right") - 1]
 
@@ -129,7 +126,7 @@ class FfmpegDecoder:
     end_fidx = end_fidx or self.frame_count
     fidx = start_fidx
     while fidx < end_fidx:
-      f_b, f_e, off_b, off_e = self._gop_bounds(fidx)
+      f_b, _, off_b, off_e = self._gop_bounds(fidx)
       with FileReader(self.fn) as f:
         f.seek(off_b)
         raw = self.prefix + f.read(off_e - off_b)
