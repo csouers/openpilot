@@ -1,7 +1,5 @@
 import numpy as np
 import raylib_nb as rl
-from openpilot.selfdrive.ui.mici.onroad import SIDE_PANEL_WIDTH
-from openpilot.selfdrive.ui.mici.onroad.status_icons import STATUS_ICONS_HEIGHT
 from openpilot.selfdrive.ui.ui_state import ui_state, UIStatus
 from openpilot.selfdrive.ui.mici.onroad.status import status_fade
 from openpilot.system.ui.widgets import Widget
@@ -49,12 +47,14 @@ class ConfidenceBall(Widget):
     if alpha < 1e-2:
       return
 
-    status_dot_radius = 24
-    # Icons occupy the top of the rail; the ball slides in the space below them.
-    dot_x = self._rect.x + self._rect.width - SIDE_PANEL_WIDTH / 2
-    rail_top = self._rect.y + STATUS_ICONS_HEIGHT
-    rail_bottom = self._rect.y + self._rect.height - status_dot_radius
-    dot_height = (1 - self._confidence_filter.x) * (rail_bottom - rail_top) + rail_top
+    # drawn over the right edge of the camera view
+    status_dot_radius = 16
+    margin = 10
+    dot_x = self._rect.x + self._rect.width - margin - status_dot_radius
+    # rests at the bottom while disengaged. the color still comes from the confidence, so it doesn't pass through the low zones
+    height = self._confidence_filter.x * (1 - status_fade.weight(UIStatus.DISENGAGED))
+    dot_height = (1 - height) * (self._rect.height - 2 * (status_dot_radius + margin)) + status_dot_radius + margin
+    dot_height = self._rect.y + dot_height
 
     # confidence zones while engaged, top and bottom gradient colors
     if self._confidence_filter.x > 0.5:

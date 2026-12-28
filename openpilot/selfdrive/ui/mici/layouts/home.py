@@ -10,21 +10,13 @@ from openpilot.system.ui.widgets import Widget
 from openpilot.system.ui.widgets.layouts import HBoxLayout
 from openpilot.system.ui.widgets.icon_widget import IconWidget
 from openpilot.system.ui.widgets.label import UnifiedLabel, gui_label
-from openpilot.system.ui.lib.application import gui_app, FontWeight, MouseEvent, MousePos, TextAlignment, TextAlignmentVertical
+from openpilot.system.ui.lib.application import gui_app, FontWeight, MousePos, TextAlignment, TextAlignmentVertical
 from openpilot.selfdrive.ui.ui_state import ui_state, ChestnutState
 from openpilot.common.version import RELEASE_BRANCHES
 
 HEAD_BUTTON_FONT_SIZE = 40
 HOME_PADDING = 8
 ALERTS_ZONE_WIDTH = 180
-SETTINGS_HIT_PAD = 12  # the settings icon is small, so give it a more forgiving touch target
-
-# Edge swipe to open settings, same scheme as NavWidget's swipe away (nav_widget.py):
-# the gesture has to start in an edge band, sideways drift cancels it, and it has to travel
-# far enough toward the middle of the screen before the release counts.
-EDGE_SWIPE_START_PX = 40  # band at the top and bottom edge where a pull can begin
-EDGE_SWIPE_DISTANCE_PX = 80  # travel toward the middle to open settings on release
-EDGE_SWIPE_BLOCK_PX = 60  # sideways drift that cancels the gesture
 
 # wake animation: (start, duration, slide distance) in seconds and px
 WAKE_TITLE = (0.0, 0.8, 44)
@@ -139,12 +131,7 @@ class MiciHomeLayout(Widget):
     super().__init__()
     self._on_settings_click: Callable | None = None
     self._on_alerts_click: Callable | None = None
-    self._on_dismiss_click: Callable | None = None
     self._alert_count_callback: Callable[[], int] | None = None
-
-    # edge swipe state: +1 pulling down from the top edge, -1 pulling up from the bottom edge
-    self._edge_swipe_start: MousePos | None = None
-    self._edge_swipe_band = 0
 
     self._version_text = self._get_version_text()
 
@@ -157,9 +144,8 @@ class MiciHomeLayout(Widget):
 
     self._alerts_pill = AlertsPill()
 
-    self._settings_icon = IconWidget("icons_mici/settings.png", (48, 48), opacity=0.9)
     self._status_bar_layout = HBoxLayout([
-      self._settings_icon,
+      IconWidget("icons_mici/settings.png", (48, 48), opacity=0.9),
       NetworkIcon(),
       self._usb_icon,
       self._chestnut_icon,
@@ -174,7 +160,7 @@ class MiciHomeLayout(Widget):
     self._large_version_label = UnifiedLabel("", font_size=64, text_color=rl.GRAY, font_weight=FontWeight.ROMAN, max_width=480, wrap_text=False)
     self._date_label = UnifiedLabel("", font_size=36, text_color=rl.GRAY, font_weight=FontWeight.ROMAN, max_width=480, wrap_text=False)
     self._branch_label = UnifiedLabel("", font_size=36, text_color=rl.GRAY, font_weight=FontWeight.ROMAN, scroll=True)
-    self._version_commit_label = UnifiedLabel("", font_size=42, text_color=rl.GRAY, font_weight=FontWeight.ROMAN, max_width=480, wrap_text=False)
+    self._version_commit_label = UnifiedLabel("", font_size=36, text_color=rl.GRAY, font_weight=FontWeight.ROMAN, max_width=480, wrap_text=False)
 
     self._wake_pending = True  # greet on boot
     self._wake_start: float | None = None
@@ -194,67 +180,21 @@ class MiciHomeLayout(Widget):
       rl.draw_rectangle_rec(rect, rl.Color(0, 0, 0, int(255 * (1.0 - progress))))
 
   def set_callbacks(self, on_settings: Callable | None = None, on_alerts: Callable | None = None,
-                    on_dismiss: Callable | None = None,
                     alert_count_callback: Callable[[], int] | None = None,
                     alert_icon_callback: Callable[[], rl.Texture | None] | None = None):
     self._on_settings_click = on_settings
     self._on_alerts_click = on_alerts
-    self._on_dismiss_click = on_dismiss
     self._alert_count_callback = alert_count_callback
     self._alerts_pill.set_alert_count_callback(alert_count_callback, alert_icon_callback)
 
-  def _edge_band(self, y: float) -> int:
-    relative_y = y - self.rect.y
-    if relative_y < EDGE_SWIPE_START_PX:
-      return 1
-    if relative_y > self.rect.height - EDGE_SWIPE_START_PX:
-      return -1
-    return 0
-
-  def _edge_swipe_travel(self, y: float) -> float:
-    if self._edge_swipe_start is None:
-      return 0.0
-    return (y - self._edge_swipe_start.y) * self._edge_swipe_band
-
-  def _handle_mouse_press(self, mouse_pos: MousePos):
-    self._edge_swipe_band = self._edge_band(mouse_pos.y)
-    self._edge_swipe_start = mouse_pos if self._edge_swipe_band else None
-
-  def _handle_mouse_event(self, mouse_event: MouseEvent):
-    if self._edge_swipe_start is None:
-      return
-    # sideways drift or a pull away from the middle means this isn't an edge swipe
-    if abs(mouse_event.pos.x - self._edge_swipe_start.x) > EDGE_SWIPE_BLOCK_PX:
-      self._edge_swipe_start = None
-    elif self._edge_swipe_travel(mouse_event.pos.y) < -EDGE_SWIPE_BLOCK_PX:
-      self._edge_swipe_start = None
-
-  def _settings_icon_hit(self, mouse_pos: MousePos) -> bool:
-    icon = self._settings_icon.rect
-    hit_rect = rl.Rectangle(icon.x - SETTINGS_HIT_PAD, icon.y - SETTINGS_HIT_PAD,
-                            icon.width + 2 * SETTINGS_HIT_PAD, icon.height + 2 * SETTINGS_HIT_PAD)
-    return rl.check_collision_point_rec(rl.Vector2(mouse_pos.x, mouse_pos.y), hit_rect)
-
   def _handle_mouse_release(self, mouse_pos: MousePos):
-    # an edge swipe opens settings outright and never doubles as a tap
-    if self._edge_swipe_start is not None and self._edge_swipe_travel(mouse_pos.y) > EDGE_SWIPE_DISTANCE_PX:
-      self._edge_swipe_start = None
-      if self._on_settings_click:
-        self._on_settings_click()
-      return
-    self._edge_swipe_start = None
-
     relative_x = mouse_pos.x - self.rect.x
     has_alerts = self._alert_count_callback and self._alert_count_callback() > 0
     if has_alerts and relative_x > self.rect.width - ALERTS_ZONE_WIDTH:
       if self._on_alerts_click:
         self._on_alerts_click()
-    elif self._settings_icon_hit(mouse_pos):
-      if self._on_settings_click:
-        self._on_settings_click()
-    elif self._on_dismiss_click:
-      # anywhere else on home goes back to the driving view
-      self._on_dismiss_click()
+    elif self._on_settings_click:
+      self._on_settings_click()
 
   def _get_version_text(self) -> tuple[str, str, str, str] | None:
     version = ui_state.params.get("Version")
@@ -288,15 +228,33 @@ class MiciHomeLayout(Widget):
     self._openpilot_label.render()
     self._fade_in(rl.Rectangle(self.rect.x, title_y, self.rect.width, self._openpilot_label.font_size + 16), title_progress)
 
-    # fork look: just the commit hash under the title, big - no version/date/branch row. It still
-    # takes part in the wake animation by sliding and fading on the version timing.
-    if self._version_text is not None and self._version_text[1] not in RELEASE_BRANCHES:
+    if self._version_text is not None:
+      # release branch
+      release_branch = self._version_text[1] in RELEASE_BRANCHES
       version_progress = self._wake_progress(*WAKE_VERSION[:2])
       version_y = text_pos.y + self._openpilot_label.font_size + 16 + WAKE_VERSION[2] * (1.0 - version_progress) ** 3
-      self._version_commit_label.set_text(self._version_text[2])
-      self._version_commit_label.set_position(text_pos.x, version_y)
-      self._version_commit_label.render()
-      self._fade_in(rl.Rectangle(self.rect.x, version_y, self.rect.width, self._version_commit_label.font_size + 7), version_progress)
+      version_pos = rl.Rectangle(text_pos.x, version_y, 100, 44)
+      self._version_label.set_text(self._version_text[0])
+      self._version_label.set_position(version_pos.x, version_pos.y)
+      self._version_label.render()
+
+      self._date_label.set_text(" " + self._version_text[3])
+      self._date_label.set_position(version_pos.x + self._version_label.text_width + 10, version_pos.y)
+      self._date_label.render()
+
+      self._branch_label.set_max_width(gui_app.width - self._version_label.text_width - self._date_label.text_width - 32)
+      self._branch_label.set_text(" " + ("release" if release_branch else self._version_text[1]))
+      self._branch_label.set_position(version_pos.x + self._version_label.text_width + self._date_label.text_width + 20, version_pos.y)
+      self._branch_label.render()
+
+      if not release_branch:
+        # 2nd line
+        self._version_commit_label.set_text(self._version_text[2])
+        self._version_commit_label.set_position(version_pos.x, version_pos.y + self._date_label.font_size + 7)
+        self._version_commit_label.render()
+
+      version_h = self._date_label.font_size * (1 if release_branch else 2) + 7
+      self._fade_in(rl.Rectangle(self.rect.x, version_y, self.rect.width, version_h), version_progress)
 
     # ***** Center-aligned bottom section icons *****
     usb_connected = ui_state.usb_connected

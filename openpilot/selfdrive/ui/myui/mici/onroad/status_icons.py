@@ -2,9 +2,9 @@ import raylib_nb as rl
 
 from openpilot.cereal import log
 from openpilot.common.filter_simple import FirstOrderFilter
-from openpilot.selfdrive.ui.mici.onroad import draw_icon_shadow
-from openpilot.selfdrive.ui.mici.onroad.compass import Compass
-from openpilot.selfdrive.ui.mici.onroad.hud_renderer import HudRenderer
+from openpilot.selfdrive.ui.myui.mici.onroad import draw_icon_shadow
+from openpilot.selfdrive.ui.myui.mici.onroad.compass import Compass
+from openpilot.selfdrive.ui.myui.mici.onroad.hud_renderer import HudRenderer
 from openpilot.selfdrive.ui.ui_state import ui_state
 from openpilot.system.ui.lib.application import gui_app
 from openpilot.system.ui.widgets import Widget

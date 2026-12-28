@@ -4,7 +4,7 @@ import pytest
 from types import SimpleNamespace as NS
 
 from cereal import log
-from openpilot.selfdrive.ui.mici.onroad import model_renderer as mr
+from openpilot.selfdrive.ui.myui.mici.onroad import model_renderer as mr
 
 
 class SM(dict):

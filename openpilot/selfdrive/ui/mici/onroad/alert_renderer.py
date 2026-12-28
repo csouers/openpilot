@@ -16,7 +16,6 @@ from openpilot.system.ui.widgets.label import UnifiedLabel
 AlertStatus = log.SelfdriveState.AlertStatus
 
 ALERT_MARGIN = 20
-ALERT_TEXT_INSET = 4  # fork: only a few pixels between the screen edge and the first glyph
 ALERT_TITLE_LETTER_SPACING = -0.02
 ALERT_TITLE_MIN_FONT = 64
 
@@ -31,12 +30,6 @@ ALERT_COLORS = {
 }
 
 TURN_SIGNAL_BLINK_PERIOD = 1 / (80 / 60)  # Mazda heartbeat turn signal BPM
-# Cars that don't report their actual flasher output get a synthetic blink.
-# Honda's B-CAN lamp state (12f810_Lighting) is used instead when available.
-
-# Arrow next to the lane-change alert text. Hidden: the bottom-corner arrows in
-# turn_signals.py already show the car's actual flasher output.
-SHOW_LANE_CHANGE_TURN_SIGNAL = False
 
 DEBUG = False
 
@@ -141,21 +134,15 @@ class AlertRenderer(Widget):
 
     self._last_icon_side = icon_side
 
-    # keep tracking the side (laneChangeBlocked falls back to it) but drop the turn-signal texture
-    if not SHOW_LANE_CHANGE_TURN_SIGNAL and txt_icon in (self._txt_turn_signal_left, self._txt_turn_signal_right):
-      txt_icon = None
-
     # create text rect based on icon presence
-    # fork: alert text hugs the left edge instead of being inset by ALERT_MARGIN
-    text_x = self._rect.x + ALERT_TEXT_INSET
-    text_width = self._rect.width - ALERT_TEXT_INSET - ALERT_MARGIN
-    if icon_side is not None and txt_icon is not None:
-      if icon_side == 'left':
-        text_x = self._rect.x + self._txt_turn_signal_right.width
-        text_width = self._rect.width - ALERT_MARGIN - self._txt_turn_signal_right.width
-      elif icon_side == 'right':
-        text_x = self._rect.x + ALERT_TEXT_INSET
-        text_width = self._rect.width - ALERT_MARGIN - self._txt_turn_signal_right.width
+    text_x = self._rect.x + ALERT_MARGIN
+    text_width = self._rect.width - 2 * ALERT_MARGIN
+    if icon_side == 'left':
+      text_x = self._rect.x + self._txt_turn_signal_right.width
+      text_width = self._rect.width - ALERT_MARGIN - self._txt_turn_signal_right.width
+    elif icon_side == 'right':
+      text_x = self._rect.x + ALERT_MARGIN
+      text_width = self._rect.width - ALERT_MARGIN - self._txt_turn_signal_right.width
 
     text_rect = rl.Rectangle(
       text_x,
@@ -195,33 +182,24 @@ class AlertRenderer(Widget):
     if alert_layout.icon is None:
       return
 
-    if alert_layout.icon.side == 'left':
-      pos_x = int(self._rect.x + alert_layout.icon.margin_x)
-    else:
-      pos_x = int(self._rect.x + self._rect.width - alert_layout.icon.margin_x - alert_layout.icon.texture.width)
-
-    if alert_layout.icon.texture in (self._txt_turn_signal_left, self._txt_turn_signal_right):
-      icon_alpha = self._turn_signal_alpha(alert_layout.icon.side)
-    else:
-      icon_alpha = 255
-
-    rl.draw_texture_ex(alert_layout.icon.texture, rl.Vector2(pos_x, self._rect.y + alert_layout.icon.margin_y), 0.0, 1.0,
-                       rl.Color(255, 255, 255, int(icon_alpha * self._alpha_filter.x)))
-
-  def _turn_signal_alpha(self, side: IconSide) -> int:
-    """Brightness of the turn signal icon. Follows the car's actual lamp on/off when it reports it."""
-    body = ui_state.sm['carBodyState']
-    if body.blinkerLampValid:
-      lamp_on = body.leftBlinkerLamp if side == 'left' else body.rightBlinkerLamp
-      return 255 if lamp_on else 0
-
-    # fall back to a synthetic blink for cars that don't report the flasher output
     if time.monotonic() - self._turn_signal_timer > TURN_SIGNAL_BLINK_PERIOD:
       self._turn_signal_timer = time.monotonic()
       self._turn_signal_alpha_filter.x = 255 * 2
     else:
       self._turn_signal_alpha_filter.update(255 * 0.2)
-    return int(min(self._turn_signal_alpha_filter.x, 255))
+
+    if alert_layout.icon.side == 'left':
+      pos_x = int(self._rect.x + alert_layout.icon.margin_x)
+    else:
+      pos_x = int(self._rect.x + self._rect.width - alert_layout.icon.margin_x - alert_layout.icon.texture.width)
+
+    if alert_layout.icon.texture not in (self._txt_turn_signal_left, self._txt_turn_signal_right):
+      icon_alpha = 255
+    else:
+      icon_alpha = int(min(self._turn_signal_alpha_filter.x, 255))
+
+    rl.draw_texture_ex(alert_layout.icon.texture, rl.Vector2(pos_x, self._rect.y + alert_layout.icon.margin_y), 0.0, 1.0,
+                       rl.Color(255, 255, 255, int(icon_alpha * self._alpha_filter.x)))
 
   def _draw_background(self, alert: Alert) -> None:
     # draw top gradient for alert text at top
@@ -303,18 +281,18 @@ class AlertRenderer(Widget):
       last_line_h = self._alert_text1_label.rect.y + self._alert_text1_label.get_content_height(int(alert_layout.text_rect.width))
       last_line_h -= 4
       if len(alert_text2) > 24:
-        small_font_size = 40
+        small_font_size = 32
       elif len(alert_text2) > 18:
-        small_font_size = 44
+        small_font_size = 36
       else:
-        small_font_size = 48
+        small_font_size = 40
       text_rect2 = rl.Rectangle(
         alert_layout.text_rect.x,
         last_line_h,
         alert_layout.text_rect.width,
         alert_layout.text_rect.height - last_line_h
       )
-      color = rl.Color(255, 255, 255, int(255 * 0.85 * self._alpha_filter.x))
+      color = rl.Color(255, 255, 255, int(255 * 0.65 * self._alpha_filter.x))
 
       self._alert_text2_label.set_text(alert_text2)
       self._alert_text2_label.set_text_color(color)

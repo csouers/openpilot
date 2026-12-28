@@ -15,8 +15,7 @@ from openpilot.system.ui.widgets import Widget
 from openpilot.common.filter_simple import FirstOrderFilter
 
 # TODO: arc_bar_pts doesn't consider rounded end caps part of the angle span
-TORQUE_SCALE = 1.5
-TORQUE_ANGLE_SPAN = 12.7 * TORQUE_SCALE  # degrees on the default 476 px camera view
+TORQUE_ANGLE_SPAN = 12.7  # degrees on the default 476 px camera view; narrower views beside the navigation panel scale down
 
 DEBUG = False
 
@@ -185,8 +184,8 @@ class TorqueBar(Widget):
 
   def _render(self, rect: rl.Rectangle) -> None:
     # adjust y pos with torque
-    torque_line_offset = np.interp(abs(self._torque_filter.x), [0.5, 1], [22, 26]) * TORQUE_SCALE
-    torque_line_height = np.interp(abs(self._torque_filter.x), [0.5, 1], [14, 56]) * TORQUE_SCALE
+    torque_line_offset = np.interp(abs(self._torque_filter.x), [0.5, 1], [22, 26])
+    torque_line_height = np.interp(abs(self._torque_filter.x), [0.5, 1], [14, 56])
 
     # animate alpha and angle span
     line_alpha = self._torque_line_alpha_filter.update(not self._hidden) * (1 - status_fade.weight(UIStatus.DISENGAGED))
@@ -226,18 +225,19 @@ class TorqueBar(Widget):
       end_grad_pt = (cx * (1 - 0.65) + (max(bg_pts[:, 0]) * 0.65) - rect.x) / rect.width
 
     # fade to orange as we approach max torque
-    # the growing fill is always fully opaque (only the show/hide fade touches it)
-    fill_alpha = int(255 * line_alpha)
     start_color = blend_colors(
-      rl.Color(255, 255, 255, fill_alpha),
-      rl.Color(255, 200, 0, fill_alpha),  # yellow
+      rl.Color(255, 255, 255, int(255 * 0.9 * line_alpha)),
+      rl.Color(255, 200, 0, int(255 * line_alpha)),  # yellow
       max(0, abs(self._torque_filter.x) - 0.75) * 4,
     )
     end_color = blend_colors(
-      rl.Color(255, 255, 255, fill_alpha),
-      rl.Color(255, 115, 0, fill_alpha),  # orange
+      rl.Color(255, 255, 255, int(255 * 0.9 * line_alpha)),
+      rl.Color(255, 115, 0, int(255 * line_alpha)),  # orange
       max(0, abs(self._torque_filter.x) - 0.75) * 4,
     )
+
+    dimmed = rl.Color(255, 255, 255, int(255 * 0.35 * line_alpha))
+    start_color, end_color = blend_colors(dimmed, start_color, engaged), blend_colors(dimmed, end_color, engaged)
 
     gradient = Gradient(
       start=(start_grad_pt, 0),
@@ -254,5 +254,5 @@ class TorqueBar(Widget):
     # draw center torque bar dot
     if abs(self._torque_filter.x) < 0.5:
       dot_y = self._rect.y + self._rect.height - torque_line_offset - torque_line_height / 2
-      rl.draw_circle(int(cx), int(dot_y), 5 * TORQUE_SCALE,
+      rl.draw_circle(int(cx), int(dot_y), 10 // 2,
                      rl.Color(182, 182, 182, int(255 * 0.9 * line_alpha)))

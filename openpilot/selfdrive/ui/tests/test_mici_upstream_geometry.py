@@ -5,9 +5,9 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from openpilot.selfdrive.ui.mici.onroad import model_renderer
+from openpilot.selfdrive.ui.myui.mici.onroad import model_renderer
 
-from openpilot.selfdrive.ui.mici.onroad.model_renderer import ModelRenderer
+from openpilot.selfdrive.ui.myui.mici.onroad.model_renderer import ModelRenderer
 from openpilot.selfdrive.ui.onroad.model_renderer import ModelRenderer as BaseModelRenderer
 
 

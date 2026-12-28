@@ -7,8 +7,7 @@ from openpilot.selfdrive.locationd.calibrationd import HEIGHT_INIT
 from openpilot.selfdrive.ui.ui_state import ui_state, UIStatus
 from openpilot.selfdrive.ui.mici.onroad import blend_colors
 from openpilot.selfdrive.ui.mici.onroad.status import status_fade
-from openpilot.selfdrive.ui.onroad.model_renderer import (ModelRenderer as BaseModelRenderer,
-                                                          CLIP_MARGIN, MAX_DRAW_DISTANCE, STOCK_PATH_GRADIENT)
+from openpilot.selfdrive.ui.onroad.model_renderer import ModelRenderer as BaseModelRenderer, CLIP_MARGIN, MAX_DRAW_DISTANCE, STOCK_PATH_GRADIENT
 from openpilot.system.ui.lib.application import gui_app
 from openpilot.system.ui.lib.polygon import Gradient, draw_polygon
 
@@ -16,9 +15,7 @@ LEAD_BAR_LENGTH = 10.0  # px
 LEAD_BAR_WIDTH = 1.8  # m
 LANE_EDGES = (-1.8, 1.8)  # m, a 3.6 m lane for a stop bar without lane lines
 LANE_LINE_PROB = 0.5
-LEAD_CAR_WIDTH = 2.8  # m, width of the on-road lead car icon (incl. mirrors)
-LEAD_MIN_ICON_WIDTH = 8.7  # px floor so a distant lead still reads as a car (6.0 +45%)
-ROAD_EDGE_COLOR = rl.Color(255, 0, 21, 255)  # fixed red; geometry remains upstream
+
 STOP_SPEED = 1.0  # m/s, planned speed that counts as stopping
 STOP_APPEAR_DISTANCE = (8.0, 50.0)  # m
 STOP_LEAD_MARGIN = 15.0  # m, a lead this close past the stop is what it's stopping for
@@ -42,9 +39,6 @@ class LeadVehicle:
     self.d_filter = FirstOrderFilter(0.0, 0.2, 1 / gui_app.target_fps, initialized=False)
     self.y_filter = FirstOrderFilter(0.0, 0.2, 1 / gui_app.target_fps, initialized=False)
     self.fade_filter = FirstOrderFilter(0.0, 0.1, 1 / gui_app.target_fps)
-    self.radar = False  # radar-confirmed lead (vs vision-only)
-    self.icon_anchor = np.zeros(2, dtype=np.float32)  # screen px, bottom-center of the car icon
-    self.icon_width = 0.0  # screen px
 
 
 class StopPoint:
@@ -95,29 +89,14 @@ def hysteresis(x: float, state: bool, on: float, off: float) -> bool:
 
 class ModelRenderer(BaseModelRenderer):
   LANE_LINE_WIDTHS = (0.12, 0.16, 0.16, 0.16)
-  ROAD_EDGE_WIDTH = 0.08  # fork: thin red edges; keep upstream projection
+  ROAD_EDGE_WIDTH = 0.16
 
   def __init__(self):
     super().__init__()
-    self._lead_vehicles = [LeadVehicle(), LeadVehicle()]
-    # on-road lead car icons: solid = radar-confirmed, dashed ghost = vision-only (hondacan.py HUD_LEAD)
-    # loaded near the max draw size (~the close-lead cap), then mipmap-filtered so minification
-    # to far-lead sizes stays clean instead of shimmering like plain bilinear
-    self._txt_lead_car = gui_app.texture('icons_mici/lead_car/lead_car.png', 260, 156, keep_aspect_ratio=True)
-    # the ghost bakes a 5 px transparent bleed so its stroke is never flush against the canvas
-    # edge; the load box is scaled by the same factor (260/250) so the drawn car stays the same
-    # size as the solid one and the icon does not pop when the lead flips radar <-> vision
-    self._txt_lead_car_ghost = gui_app.texture('icons_mici/lead_car/lead_car_ghost.png', 270, 168, keep_aspect_ratio=True)
-    for tex in (self._txt_lead_car, self._txt_lead_car_ghost):
-      rl.gen_texture_mipmaps(tex)
-      rl.set_texture_filter(tex, rl.TextureFilter.TEXTURE_FILTER_TRILINEAR)
+    self._lead_bars = [LeadVehicle(), LeadVehicle()]
     self._stop_point = StopPoint()
     self._torque_filter = FirstOrderFilter(0, 0.1, 1 / gui_app.target_fps)
-    self._alert_present = False
-
-  def set_alert_present(self, alert_present: bool):
-    """An alert banner taking over the screen hides the lane lines and path."""
-    self._alert_present = alert_present
+    self._visible = 0.0
 
   def _draw_offset(self) -> np.ndarray:
     # car space transform maps to rect-origin space
@@ -141,10 +120,7 @@ class ModelRenderer(BaseModelRenderer):
     extrinsics_calibration = sm['extrinsicsCalibration']
     self._path_offset_z = extrinsics_calibration.height[0] if extrinsics_calibration.height else HEIGHT_INIT[0]
 
-    # latch on validity, not on the one frame where carParams updates: in replay (and when the UI
-    # starts mid-route) updated['carParams'] is only true for a single frame, so leads would never
-    # draw until a later segment re-published it
-    if sm.valid['carParams']:
+    if sm.updated['carParams']:
       self._longitudinal_control = sm['carParams'].openpilotLongitudinalControl
 
     model = sm['modelV2']
@@ -165,9 +141,8 @@ class ModelRenderer(BaseModelRenderer):
       self._update_model(lead_one, path_x_array)
       self._transform_dirty = False
 
-    # fork: lane lines, road edges and the path are always drawn, engaged or not. Only an alert
-    # banner taking over the screen hides them (set_alert_present below).
-    self._visible = 0.0 if self._alert_present else 1.0
+    # lane lines and path fade out while disengaged
+    self._visible = 1 - status_fade.weight(UIStatus.DISENGAGED)
     if self._visible > 1e-2:
       self._draw_lane_lines()
       self._draw_path()
@@ -176,47 +151,37 @@ class ModelRenderer(BaseModelRenderer):
       self._update_lead_bars(sm)
       self._draw_lead_indicator()
     else:
-      self._lead_vehicles = [LeadVehicle(), LeadVehicle()]
+      self._lead_bars = [LeadVehicle(), LeadVehicle()]
       self._stop_point = StopPoint()
 
   def _update_lead_bars(self, sm):
     plan = sm['longitudinalPlan']
     if plan.longitudinalPlanSource == log.LongitudinalPlan.LongitudinalPlanSource.e2e and len(sm['modelV2'].leadsV3) > 1:
-      # e2e leads come from the vision model: never radar-confirmed
-      leads = [(lead.prob > 0.5, False, lead.x[0], -lead.y[0]) for lead in list(sm['modelV2'].leadsV3)[:2]]
+      leads = [(lead.prob > 0.5, lead.x[0], -lead.y[0]) for lead in list(sm['modelV2'].leadsV3)[:2]]
     else:
       radar = sm['radarState']
-      leads = [(lead.present, lead.radar, lead.dRel + RADAR_TO_CAMERA, lead.yRel) for lead in (radar.leadOne, radar.leadTwo)]
+      leads = [(lead.present, lead.dRel + RADAR_TO_CAMERA, lead.yRel) for lead in (radar.leadOne, radar.leadTwo)]
 
     # both leads can be the same vehicle
-    if leads[0][0] and abs(leads[1][2] - leads[0][2]) < 3.0:
-      leads[1] = (False, False, 0.0, 0.0)
+    if leads[0][0] and abs(leads[1][1] - leads[0][1]) < 3.0:
+      leads[1] = (False, 0.0, 0.0)
 
-    # ss, cs = sm['selfdriveState'], sm['carState']
+    ss, cs = sm['selfdriveState'], sm['carState']
     # braking disengages without making openpilot unavailable
-    # available = ss.enabled or ss.engageable or cs.brakePressed
-    available = True
-    cs = sm['carState']
+    available = ss.enabled or ss.engageable or cs.brakePressed
     lane = self._path.raw_points
     opacity = 0.8 - 0.4 * status_fade.weight(UIStatus.DISENGAGED)
-    for lead, (present, radar_confirmed, d_rel, y_rel) in zip(self._lead_vehicles, leads, strict=True):
-      # no distance cutoff: a detected lead is always drawn (past the model path's extent the
-      # road-plane geometry is extrapolated, see _interp_extrap)
-      visible = available and present and len(lane) > 0
+    for lead, (present, d_rel, y_rel) in zip(self._lead_bars, leads, strict=True):
+      visible = available and present and d_rel < MAX_DRAW_DISTANCE and len(lane) > 0
       # snap to a new vehicle instead of sliding over
       if not visible or abs(y_rel - lead.y_filter.x) > 3.0:
         lead.d_filter.initialized = lead.y_filter.initialized = False
-      # No translucency or fade: detected leads are always solid.
-      lead.fade_filter.x = 1.0 if visible else 0.0
-      lead.radar = radar_confirmed
+      lead.fade_filter.update(opacity if visible else 0.0)
       if visible:
         lead.bar = self._get_lead_bar(lane, lead.d_filter.update(d_rel), lead.y_filter.update(y_rel))
-        lead.icon_anchor, lead.icon_width = self._get_lead_icon_geometry(lead.bar)
-      else:
-        lead.icon_width = 0.0
 
     # the radar is at the front of the car, which is what stops at the planned stop
-    lead_distances = [lead[2] for lead in leads if lead[0]]
+    lead_distances = [d_rel for present, d_rel, _ in leads if present]
     planning_stop = self._stop_point.update(sm['modelV2'], sm.updated['modelV2'], cs.vEgo, lead_distances)
     d_stop = self._stop_point.d + RADAR_TO_CAMERA
     visible = available and planning_stop and d_stop < MAX_DRAW_DISTANCE and len(lane) > 0
@@ -232,19 +197,10 @@ class ModelRenderer(BaseModelRenderer):
         edges.append(f.update(y))
       self._stop_point.bar = self._get_lead_bar(lane, d_stop, 0.0, edges)
 
-  @staticmethod
-  def _interp_extrap(x_arr: np.ndarray, y_arr: np.ndarray, x: float) -> float:
-    """np.interp, but linearly extrapolate past the end of the model path instead of clamping."""
-    if x <= x_arr[-1] or len(x_arr) < 2:
-      return float(np.interp(x, x_arr, y_arr))
-    dx = x_arr[-1] - x_arr[-2]
-    slope = (y_arr[-1] - y_arr[-2]) / dx if dx > 0 else 0.0
-    return float(y_arr[-1] + slope * (x - x_arr[-1]))
-
   def _get_lead_bar(self, lane, d_rel, y_rel, edges=(-LEAD_BAR_WIDTH / 2, LEAD_BAR_WIDTH / 2)):
     # bar on the road behind the lead, following the lane
     x = np.array([d_rel, d_rel - min(6.0, 0.25 * d_rel)])
-    y = np.interp(x, lane[:, 0], lane[:, 1]) - self._interp_extrap(lane[:, 0], lane[:, 1], d_rel) - y_rel
+    y = np.interp(x, lane[:, 0], lane[:, 1]) - np.interp(d_rel, lane[:, 0], lane[:, 1]) - y_rel
     z = np.interp(x, self._path.raw_points[:, 0], self._path.raw_points[:, 2]) + self._path_offset_z
     corners = np.vstack((np.column_stack((x, y + edges[0], z)), np.column_stack((x, y + edges[1], z))[::-1]))
     pts = self._car_space_transform @ corners.T
@@ -254,16 +210,6 @@ class ModelRenderer(BaseModelRenderer):
     length = np.linalg.norm(near.mean(axis=0) - far.mean(axis=0))
     bar[[1, 2]] = far + (near - far) * np.clip(length, 3.0, LEAD_BAR_LENGTH) / length
     return bar.astype(np.float32)
-
-  def _get_lead_icon_geometry(self, bar):
-    """Car icon anchored at the bar's far edge (the lead position on the road plane):
-    bottom-center on the road, width from the perspective scale there."""
-    far_center = (bar[0] + bar[3]) / 2.0
-    px_per_m = np.linalg.norm(bar[0] - bar[3]) / LEAD_BAR_WIDTH
-    # cap the perspective blow-up when a lead is right on top of us (1.1 of the view height, +10%),
-    # and keep a floor so a far lead doesn't shrink into a subpixel speck
-    width = float(np.clip(LEAD_CAR_WIDTH * px_per_m, LEAD_MIN_ICON_WIDTH, self._rect.height * 1.21))
-    return far_center.astype(np.float32), width
 
   def _get_ll_color(self, prob: float, adjacent: bool, left: bool):
     alpha = np.clip(prob, 0.0, 0.7) * self._visible
@@ -286,7 +232,7 @@ class ModelRenderer(BaseModelRenderer):
     return color
 
   def _draw_lane_lines(self):
-    """Draw upstream lane lines and fixed-red road edges."""
+    """Draw lane lines and road edges. Two closest lines should be green (lane line or road edges)."""
     offset = self._draw_offset()
 
     for i, lane_line in enumerate(self._lane_lines):
@@ -300,8 +246,8 @@ class ModelRenderer(BaseModelRenderer):
       if road_edge.projected_points.size == 0:
         continue
 
-      alpha = np.clip(1.0 - self._road_edge_stds[i], 0.0, 0.7) * self._visible
-      color = rl.Color(ROAD_EDGE_COLOR.r, ROAD_EDGE_COLOR.g, ROAD_EDGE_COLOR.b, int(alpha * 255))
+      # if closest lane lines are not confident, make road edges green
+      color = self._get_ll_color(float(1.0 - self._road_edge_stds[i]), float(self._lane_line_probs[i + 1]) < 0.25, i == 0)
       draw_polygon(self._rect, road_edge.projected_points + offset, color)
 
   def _draw_path(self):
@@ -318,28 +264,6 @@ class ModelRenderer(BaseModelRenderer):
       draw_polygon(self._rect, path_pts, rl.Color(255, 255, 255, round(30 * self._visible)))
 
   def _draw_lead_indicator(self):
-    # green to match the other engaged-green elements (lane lines, path)
-    offset = np.array([self._rect.x, self._rect.y], dtype=np.float32)
-    for lead in self._lead_vehicles:
-      if lead.fade_filter.x <= 0.0 or lead.icon_width <= 0.0:
-        continue
-
-      # A lead is shown as the car itself. The bar is for a planned stop with no
-      # car in front (a stop sign, a traffic light): see the stop point below.
-      # solid car when the radar confirms the lead, dashed ghost for vision-only
-      # (hondacan.py HUD_LEAD: 2=solid radar-fixed, 1=dashed ghost)
-      texture = self._txt_lead_car if lead.radar else self._txt_lead_car_ghost
-      w = lead.icon_width
-      h = w * texture.height / texture.width
-      pos = lead.icon_anchor + offset
-      dst = rl.Rectangle(pos[0] - w / 2.0, pos[1] - h, w, h)
-      src = rl.Rectangle(0, 0, texture.width, texture.height)
-      rl.draw_texture_pro(texture, src, dst, rl.Vector2(0, 0), 0.0,
-                          rl.Color(255, 255, 255, round(255 * lead.fade_filter.x)))
-
-    # the bar is the stop indicator: a planned stop with no car to stop behind
-    # (a stop sign or a light), which is why it never draws behind a lead
-    if self._stop_point.fade_filter.x > 0.0:
-      offset = self._draw_offset()
-      draw_polygon(self._rect, self._stop_point.bar + offset,
-                   rl.Color(255, 255, 255, int(255 * self._stop_point.fade_filter.x)))
+    offset = self._draw_offset()
+    for lead in (*self._lead_bars, self._stop_point):
+      draw_polygon(self._rect, lead.bar + offset, rl.Color(255, 255, 255, int(255 * lead.fade_filter.x)))

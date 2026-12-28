@@ -19,7 +19,6 @@ class UIConfig:
   set_speed_width_metric: int = 200
   set_speed_width_imperial: int = 172
   set_speed_height: int = 204
-  experimental_icon_size: int = 55
 
 
 @dataclass(frozen=True)
@@ -63,8 +62,6 @@ class HudRenderer(Widget):
     self._font_semi_bold: rl.Font = gui_app.font(FontWeight.SEMI_BOLD)
     self._font_bold: rl.Font = gui_app.font(FontWeight.BOLD)
     self._font_medium: rl.Font = gui_app.font(FontWeight.MEDIUM)
-    self._experimental_icon = gui_app.texture("icons/experimental_white.png", UI_CONFIG.experimental_icon_size, UI_CONFIG.experimental_icon_size)
-    self._experimental_mode = False
 
   def _update_state(self) -> None:
     """Update HUD state based on car state and controls state."""
@@ -75,15 +72,9 @@ class HudRenderer(Widget):
       self.speed = 0.0
       return
 
-    if ui_state.received_since_started('selfdriveState'):
-      self._experimental_mode = bool(sm['selfdriveState'].experimentalMode)
-
     car_state = sm['carState']
 
-    # the cluster value is what the car actually shows; fall back to the controller's set speed
-    # when the car doesn't report one (upstream dropped this fallback)
-    v_cruise_cluster = car_state.vCruiseCluster
-    self.set_speed = sm['controlsState'].deprecated.vCruise if v_cruise_cluster == 0.0 else v_cruise_cluster
+    self.set_speed = car_state.vCruiseCluster
     self.is_cruise_set = 0 < self.set_speed < SET_SPEED_NA
     self.is_cruise_available = self.set_speed != -1
 
@@ -112,15 +103,6 @@ class HudRenderer(Widget):
       self._draw_set_speed(rect)
 
     self._draw_current_speed(rect)
-    if self._experimental_mode:
-      self._draw_experimental_icon(rect)
-
-  def _draw_experimental_icon(self, rect: rl.Rectangle) -> None:
-    """Draw the experimental mode icon in the top-right corner."""
-    size = UI_CONFIG.experimental_icon_size
-    x = rect.x + rect.width - size - 45
-    y = rect.y + 40
-    rl.draw_texture_v(self._experimental_icon, rl.Vector2(x, y), rl.WHITE)
 
   def _draw_set_speed(self, rect: rl.Rectangle) -> None:
     """Draw the MAX speed indicator box."""

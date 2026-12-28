@@ -11,7 +11,7 @@ import pytest
 
 from openpilot.common.filter_simple import FirstOrderFilter
 
-hud_renderer = pytest.importorskip('openpilot.selfdrive.ui.mici.onroad.hud_renderer')
+hud_renderer = pytest.importorskip('openpilot.selfdrive.ui.myui.mici.onroad.hud_renderer')
 H = hud_renderer
 
 RECT_H = 200.

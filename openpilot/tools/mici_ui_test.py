@@ -42,13 +42,13 @@ import raylib_nb as rl
 
 from cereal import log
 from openpilot.selfdrive.ui.ui_state import ChestnutState, UIStatus, ui_state
-from openpilot.selfdrive.ui.mici.onroad import SIDE_PANEL_WIDTH
-from openpilot.selfdrive.ui.mici.onroad.confidence_ball import ConfidenceBall
-from openpilot.selfdrive.ui.mici.onroad.hud_renderer import HudRenderer
-from openpilot.selfdrive.ui.mici.onroad.model_renderer import ModelRenderer
-from openpilot.selfdrive.ui.mici.onroad.status_icons import StatusIconColumn
-from openpilot.selfdrive.ui.mici.layouts.home import MiciHomeLayout
-from openpilot.selfdrive.ui.mici.onroad.turn_signals import TurnSignals
+from openpilot.selfdrive.ui.myui.mici.onroad import SIDE_PANEL_WIDTH
+from openpilot.selfdrive.ui.myui.mici.onroad.confidence_ball import ConfidenceBall
+from openpilot.selfdrive.ui.myui.mici.onroad.hud_renderer import HudRenderer
+from openpilot.selfdrive.ui.myui.mici.onroad.model_renderer import ModelRenderer
+from openpilot.selfdrive.ui.myui.mici.onroad.status_icons import StatusIconColumn
+from openpilot.selfdrive.ui.myui.mici.layouts.home import MiciHomeLayout
+from openpilot.selfdrive.ui.myui.mici.onroad.turn_signals import TurnSignals
 
 REPLAY_SERVICES = ("modelV2", "radarState", "carState", "controlsState", "selfdriveState",
                    "carParams", "extrinsicsCalibration", "longitudinalPlan", "deviceState",
