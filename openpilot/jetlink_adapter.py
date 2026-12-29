@@ -75,6 +75,57 @@ def chestnut_cable() -> bool:
   return cable_connected() and not link_on()
 
 
+class _SafetensorsWarp:
+  """jetlink's FrameWarp over a tinygrad safetensors driving warp.
+
+  Mirrors jetlink.openpilot.warp.Warp, but against upstream 1.0's tinygrad API
+  (captured UOp src[3] is the return, captures run with jit.run()). The warp
+  output is copied to a CPU numpy array in wait() so jetlink can read it with
+  a bytes-like frame without QCOM-kernel-specific coherent mappings."""
+
+  def __init__(self, artifact: dict, frame_size: int):
+    import ctypes
+    import numpy as np
+    from tinygrad import Tensor
+    from jetlink.openpilot.warp import WARP_INPUT_NAMES
+
+    self._ctypes = ctypes
+    jit, specs = artifact['run'], artifact['input_specs']
+    frames_shape, _, _ = specs['input_frame']
+    tfm_shape, _, _ = specs['M_inv']
+    self._frame_size = frames_shape[1]
+    if self._frame_size > frame_size:
+      raise RuntimeError(f"the warp reads {self._frame_size} bytes a frame, past a {frame_size} byte camera buffer")
+    self._device = jit.captured.src[3].base.device
+    self._tensors = {name: Tensor(np.zeros(shape, dtype=dtype), device=device).realize()
+                     for name, (shape, dtype, device) in specs.items()}
+    self._names = tuple(WARP_INPUT_NAMES)
+    for _ in range(2):
+      jit(**self._tensors)
+    self._jit = jit
+    self._inputs = [self._tensors[name].uop.base for name in self._names]
+    self._frames = np.frombuffer(self._view('input_frame'), dtype=np.uint8).reshape(frames_shape)
+    self._at = [self._frames[i].ctypes.data for i in range(2)]
+    self._tfm = np.frombuffer(self._view('M_inv'), dtype=np.float32).reshape(tfm_shape)
+    self._ret = None
+    self.output = None
+
+  def _view(self, name: str):
+    return self._tensors[name].uop.base.buffer.as_memoryview(allow_zero_copy=True)
+
+  def start(self, frame: int, big_frame: int, tfm, big_tfm) -> None:
+    self._ctypes.memmove(self._at[0], frame, self._frame_size)
+    self._ctypes.memmove(self._at[1], big_frame, self._frame_size)
+    self._tfm[0] = tfm
+    self._tfm[1] = big_tfm
+    self._ret = self._jit.run(self._inputs, {})
+
+  def wait(self) -> None:
+    if self._ret is not None:
+      self.output = self._ret.numpy()
+      self._ret = None
+
+
 @functools.cache
 def _adapter_class():
   from jetlink.openpilot.interface import Keys
@@ -91,14 +142,14 @@ def _adapter_class():
     WARP_NAME = 'driving_warp_{cam_w}x{cam_h}_tinygrad.safetensors'
 
     def model_warp(self, small, cam_w: int, cam_h: int, model_w: int, model_h: int):
-      # The adapter hook exists for forks whose warp runtime differs from the
-      # pickle jetlink's Warps.load expects. Upstream 1.0's load_artifact returns
-      # the same {'run', 'input_specs'} shape from the safetensors file.
-      from jetlink.openpilot.warp import Warp
+      # Upstream 1.0's tinygrad moved the JIT's output from captured.ret to
+      # captured.src[3] and runs captures with jit.run(), so jetlink's pickled
+      # Warp class no longer constructs. Load the safetensors artifact through
+      # modeld's helper and expose the frame-warp protocol jetlink expects.
       from openpilot.selfdrive.modeld.helpers import load_model
       from openpilot.system.camerad.cameras.nv12_info import get_nv12_info
       warp = load_model(f'driving_warp_{cam_w}x{cam_h}', False)
-      return Warp(warp, get_nv12_info(cam_w, cam_h)[3])
+      return _SafetensorsWarp(warp, get_nv12_info(cam_w, cam_h)[3])
 
     def chestnut_present(self) -> bool:
       # modeld's own test, the one it runs the big model on: a chestnut whose
