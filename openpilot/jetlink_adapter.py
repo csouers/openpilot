@@ -85,6 +85,20 @@ def _adapter_class():
     for what follows."""
     KEYS = Keys(link='JetlinkLink', offroad='IsOffroad', progress='JetlinkProgress', spec='JetlinkSpec',
                 charge_phone='JetlinkChargePhone')
+    # upstream 1.0 compiles the driving warp as a tinygrad safetensors artifact
+    # (SConscript compile_warp -> .safetensors); jetlink's stock path/pickle
+    # loader predates that
+    WARP_NAME = 'driving_warp_{cam_w}x{cam_h}_tinygrad.safetensors'
+
+    def model_warp(self, small, cam_w: int, cam_h: int, model_w: int, model_h: int):
+      # The adapter hook exists for forks whose warp runtime differs from the
+      # pickle jetlink's Warps.load expects. Upstream 1.0's load_artifact returns
+      # the same {'run', 'input_specs'} shape from the safetensors file.
+      from jetlink.openpilot.warp import Warp
+      from openpilot.selfdrive.modeld.helpers import load_model
+      from openpilot.system.camerad.cameras.nv12_info import get_nv12_info
+      warp = load_model(f'driving_warp_{cam_w}x{cam_h}', False)
+      return Warp(warp, get_nv12_info(cam_w, cam_h)[3])
 
     def chestnut_present(self) -> bool:
       # modeld's own test, the one it runs the big model on: a chestnut whose
